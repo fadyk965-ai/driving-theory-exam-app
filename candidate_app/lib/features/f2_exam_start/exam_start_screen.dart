@@ -29,6 +29,9 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
   final ExamService _exams = Services.exams;
   late String? _selectedCategoryId;
   String? _selectedExamId;
+  DateTime? _selectedDate;
+  Future<List<Exam>>? _dateSearch;
+  String? _dateSearchKey;
 
   @override
   void initState() {
@@ -50,6 +53,76 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
         behavior: SnackBarBehavior.floating,
         content: Text('الامتحان جاهز للبدء: ${exam.title}'),
       ),
+    );
+  }
+
+  // يتحقق من بقاء الشاشة قبل تحديث مرشح التاريخ بعد إغلاق منتقي اليوم.
+  Future<void> _pickDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _selectedDate = DateTime(selected.year, selected.month, selected.day);
+      _dateSearch = null;
+      _dateSearchKey = null;
+    });
+  }
+
+  // يربط استعلام اليوم بالفئة الحالية حتى لا يختلط مرشح التاريخ بالفئة.
+  Future<List<Exam>> _searchForDate(String categoryId) {
+    final date = _selectedDate!;
+    final key = '${date.year}-${date.month}-${date.day}:$categoryId';
+    if (_dateSearchKey != key) {
+      _dateSearchKey = key;
+      _dateSearch = _exams.searchExamsByDate(date, categoryId: categoryId);
+    }
+    return _dateSearch!;
+  }
+
+  Widget _buildExamList(List<Exam> exams, Category category) {
+    if (exams.isEmpty) {
+      return _F2Status(
+        icon: Icons.assignment_outlined,
+        title: 'لا توجد امتحانات حالياً',
+        message: _selectedDate == null
+            ? 'لا توجد امتحانات مجدولة ضمن "${category.name}" الآن.'
+            : 'لا توجد امتحانات في التاريخ المحدد ضمن "${category.name}".',
+      );
+    }
+
+    // يبقي بطاقات الامتحان مركزة ومحددة العرض على الشاشات الواسعة.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 760;
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: ListView.separated(
+              padding: EdgeInsets.fromLTRB(
+                isWide ? 24 : 16,
+                12,
+                isWide ? 24 : 16,
+                32,
+              ),
+              itemCount: exams.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final exam = exams[index];
+                return _ExamStartCard(
+                  exam: exam,
+                  categoryName: category.name,
+                  selected: exam.id == _selectedExamId,
+                  onStart: () => _selectExam(exam),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -124,12 +197,46 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
                             child: ChoiceChip(
                               label: Text(item.name),
                               selected: item.id == categoryId,
-                              onSelected: (_) =>
-                                  setState(() => _selectedCategoryId = item.id),
+                              onSelected: (_) => setState(() {
+                                _selectedCategoryId = item.id;
+                                _dateSearch = null;
+                                _dateSearchKey = null;
+                              }),
                             ),
                           );
                         }).toList(),
                       ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 8),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1080),
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _pickDate,
+                          icon: const Icon(Icons.calendar_month_rounded),
+                          label: Text(
+                            _selectedDate == null
+                                ? 'تصفية حسب التاريخ'
+                                : '${_selectedDate!.year}/${_selectedDate!.month.toString().padLeft(2, '0')}/${_selectedDate!.day.toString().padLeft(2, '0')}',
+                          ),
+                        ),
+                        if (_selectedDate != null) ...[
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'مسح التاريخ',
+                            onPressed: () => setState(() {
+                              _selectedDate = null;
+                              _dateSearch = null;
+                              _dateSearchKey = null;
+                            }),
+                            icon: const Icon(Icons.clear_rounded),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
@@ -153,46 +260,39 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
                         );
                       }
 
-                      final exams = examSnapshot.data ?? const <Exam>[];
-                      if (exams.isEmpty) {
-                        return _F2Status(
-                          icon: Icons.assignment_outlined,
-                          title: 'لا توجد امتحانات حالياً',
-                          message:
-                              'لا توجد امتحانات مجدولة ضمن "${category.name}" الآن.',
+                      if (_selectedDate != null) {
+                        return FutureBuilder<List<Exam>>(
+                          future: _searchForDate(categoryId),
+                          builder: (context, dateSnapshot) {
+                            if (dateSnapshot.connectionState ==
+                                    ConnectionState.waiting &&
+                                !dateSnapshot.hasData) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            if (dateSnapshot.hasError) {
+                              return _F2Status(
+                                icon: Icons.error_outline_rounded,
+                                title: 'تعذر البحث عن الامتحانات',
+                                message: '${dateSnapshot.error}',
+                                actionLabel: 'إعادة المحاولة',
+                                onAction: () => setState(() {
+                                  _dateSearch = null;
+                                  _dateSearchKey = null;
+                                }),
+                              );
+                            }
+                            return _buildExamList(
+                              dateSnapshot.data ?? const <Exam>[],
+                              category,
+                            );
+                          },
                         );
                       }
-
-                      // يبقي بطاقات الامتحان مركزة ومحددة العرض على الشاشات الواسعة.
-                      return LayoutBuilder(
-                        builder: (context, constraints) {
-                          final isWide = constraints.maxWidth >= 760;
-                          return Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 1080),
-                              child: ListView.separated(
-                                padding: EdgeInsets.fromLTRB(
-                                  isWide ? 24 : 16,
-                                  12,
-                                  isWide ? 24 : 16,
-                                  32,
-                                ),
-                                itemCount: exams.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 12),
-                                itemBuilder: (context, index) {
-                                  final exam = exams[index];
-                                  return _ExamStartCard(
-                                    exam: exam,
-                                    categoryName: category.name,
-                                    selected: exam.id == _selectedExamId,
-                                    onStart: () => _selectExam(exam),
-                                  );
-                                },
-                              ),
-                            ),
-                          );
-                        },
+                      return _buildExamList(
+                        examSnapshot.data ?? const <Exam>[],
+                        category,
                       );
                     },
                   ),

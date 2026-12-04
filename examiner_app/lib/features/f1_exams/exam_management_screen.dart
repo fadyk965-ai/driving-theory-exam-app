@@ -26,12 +26,14 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
   Future<void> _disposeDialogControllers(
     TextEditingController titleController,
     TextEditingController durationController,
-    TextEditingController countController,
+    List<_QuestionDraft> questionDrafts,
   ) async {
     await Future<void>.delayed(const Duration(milliseconds: 350));
     titleController.dispose();
     durationController.dispose();
-    countController.dispose();
+    for (final draft in questionDrafts) {
+      draft.textController.dispose();
+    }
   }
 
   // يصمم حقل النموذج الموحد بعلامة وألوان متناسقة مع باقي التطبيق.
@@ -66,9 +68,11 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
     final formKey = GlobalKey<FormState>();
     final titleController = TextEditingController();
     final durationController = TextEditingController(text: '20');
-    final countController = TextEditingController(text: '10');
+    final questionDrafts = <_QuestionDraft>[_QuestionDraft()];
+    final removedQuestionDrafts = <_QuestionDraft>[];
     var categoryId = _selectedCategoryId ?? categories.first.id;
     var date = DateTime.now().add(const Duration(days: 1));
+    var showFinalScore = true;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -129,58 +133,137 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
+                      TextFormField(
+                        controller: durationController,
+                        keyboardType: TextInputType.number,
+                        decoration: _fieldDecoration(
+                          dialogContext,
+                          'المدة بالدقائق',
+                          Icons.timer_outlined,
+                        ),
+                        // يتحقق من حدود المدة المقبولة للامتحان.
+                        validator: (value) {
+                          final minutes = int.tryParse(value?.trim() ?? '');
+                          if (minutes == null || minutes < 5) {
+                            return 'الحد الأدنى 5 دقائق';
+                          }
+                          if (minutes > 240) return 'الحد الأقصى 240 دقيقة';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('إظهار النتيجة النهائية للمرشح'),
+                        value: showFinalScore,
+                        onChanged: (value) =>
+                            setDialogState(() => showFinalScore = value),
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(
-                            child: TextFormField(
-                              controller: durationController,
-                              keyboardType: TextInputType.number,
-                              decoration: _fieldDecoration(
-                                dialogContext,
-                                'المدة بالدقائق',
-                                Icons.timer_outlined,
-                              ),
-                              // يتحقق من حدود المدة المقبولة للامتحان.
-                              validator: (value) {
-                                final minutes = int.tryParse(
-                                  value?.trim() ?? '',
-                                );
-                                // يمنع إدخال مدة أقل من الحد الأدنى أو أكبر من الحد الأقصى.
-                                if (minutes == null || minutes < 5) {
-                                  return 'الحد الأدنى 5 دقائق';
-                                }
-                                if (minutes > 240) {
-                                  return 'الحد الأقصى 240 دقيقة';
-                                }
-                                return null;
-                              },
+                            child: Text(
+                              'الأسئلة (${questionDrafts.length})',
+                              style: Theme.of(dialogContext)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: countController,
-                              keyboardType: TextInputType.number,
-                              decoration: _fieldDecoration(
-                                dialogContext,
-                                'عدد الأسئلة',
-                                Icons.format_list_numbered_rounded,
-                              ),
-                              // يحد عدد الأسئلة لتجنب إنشاء تجربة غير قابلة للاستخدام.
-                              validator: (value) {
-                                final count = int.tryParse(value?.trim() ?? '');
-                                // يتحقق من أن عدد الأسئلة موجب وبحدود مقبولة.
-                                if (count == null || count < 1) {
-                                  return 'أدخل عدداً صحيحاً';
-                                }
-                                if (count > 100) return 'الحد الأقصى 100 سؤال';
-                                return null;
-                              },
-                            ),
+                          TextButton.icon(
+                            onPressed: questionDrafts.length >= 100
+                                ? null
+                                : () => setDialogState(() {
+                                    final draft = _QuestionDraft();
+                                    questionDrafts.add(draft);
+                                  }),
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('إضافة سؤال'),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      if (questionDrafts.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text('أضف سؤالاً واحداً على الأقل'),
+                        ),
+                      for (
+                        var index = 0;
+                        index < questionDrafts.length;
+                        index++
+                      )
+                        Card(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'السؤال ${index + 1}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'حذف السؤال',
+                                      onPressed: () => setDialogState(
+                                        () => removedQuestionDrafts.add(
+                                          questionDrafts.removeAt(index),
+                                        ),
+                                      ),
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                                  ],
+                                ),
+                                TextFormField(
+                                  controller:
+                                      questionDrafts[index].textController,
+                                  decoration: _fieldDecoration(
+                                    dialogContext,
+                                    'نص السؤال',
+                                    Icons.help_outline_rounded,
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.trim().isEmpty
+                                      ? 'أدخل نص السؤال'
+                                      : null,
+                                ),
+                                const SizedBox(height: 8),
+                                RadioGroup<int>(
+                                  groupValue:
+                                      questionDrafts[index].correctIndex,
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setDialogState(
+                                        () =>
+                                            questionDrafts[index].correctIndex =
+                                                value,
+                                      );
+                                    }
+                                  },
+                                  child: Column(
+                                    children: [
+                                      for (var answer = 0; answer < 2; answer++)
+                                        RadioListTile<int>(
+                                          contentPadding: EdgeInsets.zero,
+                                          dense: true,
+                                          title: Text(
+                                            answer == 0 ? 'صح' : 'خطأ',
+                                          ),
+                                          value: answer,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ListTile(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -223,8 +306,9 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
               ),
               FilledButton.icon(
                 onPressed: () {
-                  // يغلق الحوار ويستمر الإنشاء فقط بعد اجتياز جميع قواعد التحقق.
-                  if (formKey.currentState?.validate() ?? false) {
+                  // يمرر أسئلة صح/خطأ والنتيجة المختارة عبر عقد الإنشاء الموجود.
+                  if (questionDrafts.isNotEmpty &&
+                      (formKey.currentState?.validate() ?? false)) {
                     Navigator.pop(dialogContext, true);
                   }
                 },
@@ -238,57 +322,52 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
     );
 
     if (!mounted) {
-      await _disposeDialogControllers(
-        titleController,
-        durationController,
-        countController,
-      );
+      await _disposeDialogControllers(titleController, durationController, [
+        ...questionDrafts,
+        ...removedQuestionDrafts,
+      ]);
       return;
     }
 
     if (confirmed != true) {
-      await _disposeDialogControllers(
-        titleController,
-        durationController,
-        countController,
-      );
+      await _disposeDialogControllers(titleController, durationController, [
+        ...questionDrafts,
+        ...removedQuestionDrafts,
+      ]);
       return;
     }
 
     final title = titleController.text.trim();
     final duration = int.parse(durationController.text.trim());
-    final questionCount = int.parse(countController.text.trim());
-    await _disposeDialogControllers(
-      titleController,
-      durationController,
-      countController,
-    );
+    final questions = questionDrafts
+        .asMap()
+        .entries
+        .map(
+          (entry) => Question(
+            text: entry.value.textController.text.trim(),
+            options: const ['صح', 'خطأ'],
+            correctIndex: entry.value.correctIndex,
+            order: entry.key,
+          ),
+        )
+        .toList();
+    await _disposeDialogControllers(titleController, durationController, [
+      ...questionDrafts,
+      ...removedQuestionDrafts,
+    ]);
 
     // تنتقل الخدمة لحالة الإرسال لمنع تكرار إنشاء الامتحان.
     // يتحقق من بقاء الشاشة حية قبل بدء انتقال الحالة بعد إغلاق الحوار.
     if (!mounted) return;
     setState(() => _isSubmitting = true);
     try {
-      final questions = List.generate(
-        questionCount,
-        (index) => Question(
-          text: 'سؤال تجريبي ${index + 1}',
-          options: const [
-            'الإجابة الأولى',
-            'الإجابة الثانية',
-            'الإجابة الثالثة',
-            'الإجابة الرابعة',
-          ],
-          correctIndex: 0,
-          order: index,
-        ),
-      );
       final exam = Exam(
         title: title,
         categoryId: categoryId,
         date: date,
         durationMinutes: duration,
-        questionCount: questionCount,
+        questionCount: questions.length,
+        showFinalScore: showFinalScore,
       );
       await _exams.createExam(exam, questions);
       if (!mounted) return;
@@ -807,6 +886,12 @@ class _ExamCard extends StatelessWidget {
       ),
     );
   }
+}
+
+// يحتفظ بنص السؤال وخيار الإجابة الصحيحة أثناء إنشاء الامتحان.
+class _QuestionDraft {
+  final TextEditingController textController = TextEditingController();
+  int correctIndex = 0;
 }
 
 // توحد شارات البيانات لتسهيل المسح البصري للامتحانات.

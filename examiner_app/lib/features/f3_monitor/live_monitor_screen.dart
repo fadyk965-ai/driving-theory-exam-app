@@ -319,6 +319,13 @@ class _AttemptCard extends StatelessWidget {
                 icon: Icons.help_outline,
                 label: '${attempt.answeredCount}/${attempt.total} إجابة',
               ),
+              if (active)
+                _F3Chip(
+                  icon: Icons.radio_button_checked_outlined,
+                  label: attempt.total > 0
+                      ? 'السؤال ${attempt.currentIndex + 1}/${attempt.total}'
+                      : 'السؤال الحالي غير متاح',
+                ),
               if (!active)
                 _F3Chip(
                   icon: Icons.grade_outlined,
@@ -331,6 +338,38 @@ class _AttemptCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (active) ...[
+            const SizedBox(height: 10),
+            Text(
+              'الإجابات الحالية',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            // يعرض فهرس الخيار المحفوظ فقط دون افتراض نص السؤال أو خياراته.
+            if (attempt.answers.every((answer) => answer == -1))
+              Text(
+                'لا توجد إجابات مسجلة بعد',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var index = 0; index < attempt.answers.length; index++)
+                    if (attempt.answers[index] != -1)
+                      _F3Chip(
+                        icon: Icons.check_circle_outline,
+                        label:
+                            'س${index + 1}: خيار ${attempt.answers[index] + 1}',
+                      ),
+                ],
+              ),
+          ],
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),

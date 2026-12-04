@@ -119,8 +119,15 @@ class _CandidateExamScreenState extends State<CandidateExamScreen> {
 
   // ينقل المؤشر إلى سؤال جديد عبر الخدمة للحفاظ على التزامن مع Stream.
   Future<void> _changeQuestion(int index) async {
-    if (index < 0 || index >= _questions.length) return;
-    await _attempts.setCurrentIndex(widget.exam.id, index);
+    if (_submitting || index < 0 || index >= _questions.length) return;
+    try {
+      await _attempts.setCurrentIndex(widget.exam.id, index);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر الانتقال إلى السؤال: $error')),
+      );
+    }
   }
 
   // يعرض تأكيداً قبل إرسال الإجابات ويمنع التنفيذ المتكرر.
@@ -197,7 +204,7 @@ class _CandidateExamScreenState extends State<CandidateExamScreen> {
     }
   }
 
-  // يطلب تأكيد المغادرة ويستدعي leaveAttempt قبل السماح بالخروج.
+  // يسجل المغادرة بصفر قبل الخروج؛ المحاولة المسجلة تمنع إعادة البدء.
   Future<bool> _confirmLeave() async {
     if (!mounted) return false;
     final leave = await showDialog<bool>(
@@ -210,7 +217,7 @@ class _CandidateExamScreenState extends State<CandidateExamScreen> {
           ),
           title: const Text('مغادرة الامتحان؟'),
           content: const Text(
-            'ستعتبر المحاولة مغادرة ولن تحتسب الإجابة النهائية.',
+            'تأكيد المغادرة ينهي المحاولة بصفر نهائيًا، ولا يمكنك إعادة هذا الامتحان.',
           ),
           actions: [
             TextButton(
@@ -353,10 +360,11 @@ class _CandidateExamScreenState extends State<CandidateExamScreen> {
               if (!attempt.isActive && !_resultNavigationStarted) {
                 // يحمي التنقل النهائي من الإعادة عند كل بث جديد للمحاولة.
                 _resultNavigationStarted = true;
+                // يحترم إخفاء الدرجة المعلن في بيانات الامتحان.
                 final result = AttemptResult(
                   score: attempt.score,
                   total: attempt.total,
-                  showFinalScore: true,
+                  showFinalScore: widget.exam.showFinalScore,
                   status: attempt.status,
                 );
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -420,6 +428,64 @@ class _CandidateExamScreenState extends State<CandidateExamScreen> {
                                   style: theme.textTheme.labelLarge,
                                 ),
                               ],
+                            ),
+                          ),
+                          // تتيح شبكة الأرقام القفز المباشر دون تعديل الإجابات أو المؤقت.
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: horizontalPadding,
+                            ),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.center,
+                              children: List.generate(_questions.length, (
+                                questionIndex,
+                              ) {
+                                final current = questionIndex == index;
+                                final answered =
+                                    attempt.answers.length > questionIndex &&
+                                    attempt.answers[questionIndex] != -1;
+                                return Tooltip(
+                                  message: 'السؤال ${questionIndex + 1}',
+                                  child: InkWell(
+                                    onTap: _submitting
+                                        ? null
+                                        : () => _changeQuestion(questionIndex),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      width: 36,
+                                      height: 36,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: current
+                                            ? theme.colorScheme.primary
+                                            : answered
+                                            ? theme.colorScheme.primaryContainer
+                                            : theme.colorScheme.surface,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: current
+                                              ? theme.colorScheme.primary
+                                              : theme
+                                                    .colorScheme
+                                                    .outlineVariant,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '${questionIndex + 1}',
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: current
+                                                  ? theme.colorScheme.onPrimary
+                                                  : null,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
                             ),
                           ),
                           Expanded(

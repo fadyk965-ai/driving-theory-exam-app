@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'features/auth/auth_screen.dart';
 import 'features/f1_categories/category_management_screen.dart';
 import 'features/f1_exams/exam_management_screen.dart';
 import 'features/f3_monitor/live_monitor_screen.dart';
-import 'services/auth_service.dart';
-import 'services/services.dart';
 
 void main() {
   // يشغل التطبيق بمسار عربي موحّد يبدأ بإدارة الفئات ثم الامتحانات والمراقبة.
@@ -24,22 +21,8 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4)),
       ),
-      // يربط بوابة الممتحن ببث الجلسة ويمنع المراقبة والإدارة قبل الدخول.
-      home: StreamBuilder<AppUser?>(
-        stream: Services.auth.authState(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (snapshot.data == null) {
-            return ExaminerAuthScreen(onAuthenticated: () {});
-          }
-          return const _ExaminerShell();
-        },
-      ),
+      // يفتح التطبيق مباشرة مع إبقاء بثوث الفئات والامتحانات والمراقبة عبر Services.
+      home: const _ExaminerShell(),
     );
   }
 }
@@ -68,12 +51,6 @@ class _ExaminerShellState extends State<_ExaminerShell> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         body: IndexedStack(index: _index, children: _screens),
-        floatingActionButton: FloatingActionButton.small(
-          // يسجل خروج الممتحن عبر خدمة الجلسة ويعيد البوابة إلى حالة الدخول.
-          onPressed: () => Services.auth.logout(),
-          tooltip: 'تسجيل الخروج',
-          child: const Icon(Icons.logout_rounded),
-        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (index) => setState(() => _index = index),
