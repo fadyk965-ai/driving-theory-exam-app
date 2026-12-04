@@ -1,0 +1,15 @@
+# Flutter and Dart generated files
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.pub/
+**/build/
+**/coverage/
+**/ios/Flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+
+# Local IDE and operating system files
+.idea/
+.vscode/
+.DS_Store
+*.iml

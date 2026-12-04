@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Candidates: only the owner can read/write their profile.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // DEMO ONLY: the Examiner app has no login, so content is open.
+    // Anyone with the project id could read/write this data.
+    // (This also lets a candidate update exams.activeCandidates, which
+    // the start-attempt transaction needs.)
+    match /categories/{id} {
+      allow read, write: if true;
+    }
+    match /exams/{examId} {
+      allow read, write: if true;
+      match /questions/{qId} {
+        allow read, write: if true;
+      }
+    }
+
+    // Attempts.
+    // READ: open, because the Examiner has no login and must watch
+    //       candidates live.
+    // CREATE: a signed-in candidate, only for himself.
+    // UPDATE: the owner candidate, OR anybody changing only `notified`
+    //         (the Examiner marks the notification as shown).
+    match /attempts/{id} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && request.resource.data.candidateId == request.auth.uid;
+      allow update: if (request.auth != null
+                        && resource.data.candidateId == request.auth.uid)
+                    || request.resource.data.diff(resource.data)
+                         .affectedKeys().hasOnly(['notified']);
+    }
+  }
+}

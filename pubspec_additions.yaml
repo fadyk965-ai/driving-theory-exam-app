@@ -1,0 +1,4 @@
+# Add under `dependencies:` in BOTH apps (use `flutter pub add` to get latest compatible versions)
+#   flutter pub add firebase_core firebase_auth cloud_firestore
+# examiner_app only (image compression for categories):
+#   flutter pub add flutter_image_compress image_picker

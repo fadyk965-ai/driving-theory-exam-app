@@ -1,0 +1,10 @@
+{
+  "folders": [
+    { "name": "examiner_app", "path": "examiner_app" },
+    { "name": "candidate_app", "path": "candidate_app" }
+  ],
+  "settings": {
+    "dart.flutterSdkPath": "D:/flutter/flutter_windows_3.44.4-stable/flutter",
+    "dart.sdkPath": "D:/flutter/flutter_windows_3.44.4-stable/flutter/bin/cache/dart-sdk"
+  }
+}
